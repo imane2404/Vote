@@ -1,0 +1,86 @@
+version: "3.9"
+
+services:
+  vote:
+    image: imanedz/voting-vote:1.0
+    ports:
+      - "8082:8080"
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    networks:
+      - frontend
+      - backend
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+      endpoint_mode: vip
+
+  result:
+    image: imanedz/voting-result:1.0
+    ports:
+      - "8081:8888"
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: votes
+    networks:
+      - frontend
+      - backend
+    deploy:
+      replicas: 2
+      restart_policy:
+        condition: on-failure
+      endpoint_mode: vip
+
+  worker:
+    image: imanedz/voting-worker:1.0
+    environment:
+      ConnectionStrings__Postgres: "Host=db;Port=5432;Username=postgres;Password=postgres;Database=votes"
+      ConnectionStrings__Redis: "redis"
+    networks:
+      - backend
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  redis:
+    image: redis:7
+    networks:
+      - backend
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: votes
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks:
+      - backend
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: on-failure
+
+volumes:
+  db-data:
+
+
+networks:
+  frontend:
+    driver: overlay
+  backend:
+    driver: overlay

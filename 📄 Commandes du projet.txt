@@ -1,0 +1,96 @@
+📄 Commandes du projet
+
+Projet : projet vote Imane erwann
+
+🔹 1) Docker Compose — Développement local
+Démarrer (build + run):
+docker compose up -d --build
+
+Vérifier l’état et les healthchecks:
+docker compose ps
+
+Voir les logs:
+
+docker compose logs -f worker
+docker compose logs -f vote
+docker compose logs -f result
+docker compose logs -f db
+docker compose logs -f redis
+
+Accès navigateur:
+Vote   : http://localhost:8082
+Result : http://localhost:8081
+docker compose exec db psql -U postgres -d votes -c "SELECT vote, COUNT(*) FROM votes GROUP BY vote;"
+
+Vérifier la base PostgreSQL (compter les votes):
+
+Vérifier que "localhost" n’est plus utilisé (Windows):
+Select-String -Path .\worker\Program.cs -Pattern "localhost"
+Select-String -Path .\result\server.js -Pattern "localhost"
+Select-String -Path .\vote\app.py -Pattern "localhost"
+
+Stopper le projet (sans perdre les données):
+docker compose down
+
+Reset total ( supprime la base de données):
+docker compose down -v
+
+ 2) Docker Hub — Images (obligatoire pour Swarm)
+Connexion Docker Hub:
+docker login
+
+Build des images:
+docker build -t imanedz/voting-vote:1.0 ./vote
+docker build -t imanedz/voting-result:1.0 ./result
+docker build -t imanedz/voting-worker:1.0 ./worker
+
+Push des images:
+docker push imanedz/voting-vote:1.0
+docker push imanedz/voting-result:1.0
+docker push imanedz/voting-worker:1.0
+
+ 3) Docker Swarm — Cluster & Déploiement
+Initialiser le cluster (manager):
+docker swarm init
+
+Obtenir la commande de join pour les workers:
+docker swarm join-token worker
+
+Vérifier les nœuds du cluster:
+docker node ls
+
+Déployer la stack:
+docker stack deploy -c docker-compose.swarm.yml voteapp
+
+Vérifier les services:
+docker service ls
+
+Vérifier le placement des services:
+docker service ps voteapp_vote
+docker service ps voteapp_result
+docker service ps voteapp_worker
+docker service ps voteapp_db
+docker service ps voteapp_redis
+
+Voir les logs en Swarm:
+docker service logs -f voteapp_worker
+docker service logs -f voteapp_vote
+docker service logs -f voteapp_result
+
+Accès navigateur (Swarm):
+Vote   : http://localhost:8082
+Result : http://localhost:8081
+
+ 4) Test de panne (résilience)
+Lister les conteneurs actifs:
+docker ps
+
+Simuler une panne (arrêter un conteneur):
+docker stop <CONTAINER_ID>
+
+Vérifier les replicas:
+docker service ls
+docker service ps voteapp_vote
+
+Forcer la recréation d’un service (si nécessaire):
+docker service update --force voteapp_vote

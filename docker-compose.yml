@@ -1,0 +1,99 @@
+services:
+  vote:
+    build: ./vote
+    ports:
+      - "8082:8080"
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - frontend
+      - backend
+    healthcheck:
+      test: [ "CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8080/').read()\"" ]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  result:
+    build: ./result
+    ports:
+      - "8081:8888"
+    environment:
+      # Node/pg standard env
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: votes
+      # fallback au cas où le code lit POSTGRES_*
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: votes
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - frontend
+      - backend
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -qO- http://localhost:8888/ >/dev/null 2>&1 || exit 1" ]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  worker:
+    build: ./worker
+    environment:
+      ConnectionStrings__Postgres: "Host=db;Port=5432;Username=postgres;Password=postgres;Database=votes"
+      ConnectionStrings__Redis: "redis"
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: votes
+    depends_on:
+      redis:
+        condition: service_started
+      db:
+        condition: service_healthy
+    networks:
+      - backend
+  redis:
+    image: redis:7
+    networks:
+      - backend
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: votes
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks:
+      - backend
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d votes" ]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  db-data:
+
+
+networks:
+  frontend:
+  backend:
